@@ -119,6 +119,12 @@
     },
     "flow_preset_order": {
       "message": "Le débit d'air de {value} m³/h romprait l'ordre des niveaux. Il doit être compris entre {lower} et {upper} m³/h (absence ≤ faible ≤ normal ≤ élevé)."
+    },
+    "ha_control_off": {
+      "message": "Le contrôle par Home Assistant est désactivé. Activez l'interrupteur HA Control pour modifier les réglages de l'appareil."
+    },
+    "ha_control_release_failed": {
+      "message": "Impossible de rendre le contrôle à l'appareil : {error}"
     }
   }
 }

@@ -119,3 +119,12 @@ def test_translation_files_have_same_structure():
         return out
 
     assert keys(cs) == keys(strings)
+
+
+@pytest.mark.parametrize("path", TRANSLATION_FILES, ids=lambda p: p.name)
+def test_exceptions_translated(path: Path):
+    """Every translation file translates every exception message of strings.json."""
+    strings = json.loads((COMPONENT_DIR / "strings.json").read_text(encoding="utf-8"))
+    exceptions = json.loads(path.read_text(encoding="utf-8"))["exceptions"]
+    assert set(exceptions) == set(strings["exceptions"])
+    assert all(exceptions[k]["message"] for k in strings["exceptions"])

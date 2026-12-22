@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from pymodbus.exceptions import ModbusException
 
+from homeassistant.exceptions import HomeAssistantError
+
 from custom_components.brink_flair.coordinator import BrinkFlairCoordinator
 from tests.conftest import make_fake_client
 
@@ -375,3 +377,98 @@ async def test_flow_preset_validation(hass, index, value, error):
             await coord.async_set_flow_preset(index, value)
         assert exc.value.translation_key == error
         client.write_register.assert_not_awaited()
+
+
+# ---------------------------------------------------------------------------
+# HA control flag — off hands control back to the unit and refuses writes
+# ---------------------------------------------------------------------------
+
+
+def _coord(hass, ha_control=True, mode="device_lcd"):
+    coord = BrinkFlairCoordinator(hass, "/dev/ttyUSB0", 19200, 20, ha_control=ha_control)
+    client = make_fake_client()
+    coord._client = client
+    coord.async_request_refresh = AsyncMock()
+    coord.async_update_listeners = MagicMock()
+    coord.data = {"modbus_control_mode": mode}
+    return coord, client
+
+
+def _writes(client):
+    return [
+        (c.kwargs["address"], c.kwargs["value"]) for c in client.write_register.await_args_list
+    ]
+
+
+async def test_ha_control_defaults_on(hass):
+    """Without the option the coordinator behaves as before: HA control on."""
+    assert BrinkFlairCoordinator(hass, "/dev/ttyUSB0", 19200, 20).ha_control is True
+
+
+@pytest.mark.parametrize(
+    ("method", "args"),
+    [
+        ("async_set_ventilation_step", (3,)),
+        ("async_set_standby", (True,)),
+        ("async_set_bypass_mode", (2,)),
+        ("async_filter_reset", ()),
+        ("async_set_co2_threshold", (1, 450, 1100)),
+    ],
+)
+async def test_writes_refused_when_ha_control_off(hass, method, args):
+    """With HA control off nothing is written, not even 8000 = 1."""
+    coord, client = _coord(hass, ha_control=False)
+
+    with pytest.raises(HomeAssistantError) as exc:
+        await getattr(coord, method)(*args)
+
+    assert exc.value.translation_key == "ha_control_off"
+    client.write_register.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [("modbus_switch", [(8000, 0)]), ("device_lcd", []), ("modbus_flow", [])],
+)
+async def test_set_ha_control_off_releases(hass, mode, expected):
+    """Turning HA control off hands control back only from Modbus switch mode."""
+    coord, client = _coord(hass, mode=mode)
+
+    await coord.async_set_ha_control(False)
+
+    assert _writes(client) == expected
+    assert coord.ha_control is False
+    coord.async_update_listeners.assert_called_once()
+
+
+async def test_set_ha_control_on_writes_nothing(hass):
+    """Turning HA control on only unlocks; control is taken on the next command."""
+    coord, client = _coord(hass, ha_control=False)
+
+    await coord.async_set_ha_control(True)
+
+    assert coord.ha_control is True
+    client.write_register.assert_not_awaited()
+    coord.async_update_listeners.assert_called_once()
+
+
+async def test_set_ha_control_off_failure_keeps_flag(hass):
+    """If the unit cannot be switched back, the user sees an error and HA keeps control."""
+    coord, client = _coord(hass, mode="modbus_switch")
+    client.write_register = AsyncMock(side_effect=ModbusException("fail"))
+
+    with pytest.raises(HomeAssistantError) as exc:
+        await coord.async_set_ha_control(False)
+
+    assert exc.value.translation_key == "ha_control_release_failed"
+    assert coord.ha_control is True
+    coord.async_update_listeners.assert_not_called()
+
+
+async def test_release_skipped_when_ha_control_off(hass):
+    """Unloading with HA control off leaves register 8000 alone."""
+    coord, client = _coord(hass, ha_control=False, mode="modbus_switch")
+
+    await coord.async_release_modbus_control()
+
+    client.write_register.assert_not_awaited()

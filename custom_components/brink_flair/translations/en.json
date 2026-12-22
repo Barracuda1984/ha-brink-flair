@@ -119,6 +119,12 @@
     },
     "flow_preset_order": {
       "message": "Airflow {value} m³/h would break the level order. It must be between {lower} and {upper} m³/h (holiday ≤ low ≤ normal ≤ high)."
+    },
+    "ha_control_off": {
+      "message": "Home Assistant control is off. Turn on the HA Control switch to change the unit's settings."
+    },
+    "ha_control_release_failed": {
+      "message": "Could not hand control back to the unit: {error}"
     }
   }
 }
