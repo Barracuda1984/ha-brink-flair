@@ -6,8 +6,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from pymodbus.exceptions import ModbusException
 
 from custom_components.brink_flair.const import DOMAIN
 from tests.conftest import COORDINATOR_DATA, ENTRY_DATA
@@ -23,11 +25,14 @@ def _patch_modbus(mock_modbus_client):
         yield
 
 
-async def _setup_integration(hass: HomeAssistant) -> MockConfigEntry:
+async def _setup_integration(
+    hass: HomeAssistant, options: dict | None = None
+) -> MockConfigEntry:
     """Load the integration into hass and return the config entry."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         data=ENTRY_DATA,
+        options=options or {},
         unique_id=f"{ENTRY_DATA['serial_port']}_{ENTRY_DATA['slave_id']}",
     )
     entry.add_to_hass(hass)
@@ -126,3 +131,80 @@ async def test_bypass_boost_turn_off_calls_coordinator(hass):
     )
 
     coordinator.async_set_bypass_boost.assert_awaited_once_with(False)
+
+
+# ---------------------------------------------------------------------------
+# HA Control — hand control back to the unit, lock controls and settings
+# ---------------------------------------------------------------------------
+
+HA_CONTROL = "switch.brink_flair_400_ha_control"
+CONTROL_ENTITIES = (
+    "switch.brink_flair_400_standby",
+    "switch.brink_flair_400_bypass_boost",
+    "select.brink_flair_400_ventilation_mode",
+    "number.brink_flair_400_flow_low",
+    "button.brink_flair_400_filter_reset",
+)
+
+
+async def _ha_control(hass, service):
+    await hass.services.async_call(
+        "switch", service, {"entity_id": HA_CONTROL}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
+async def test_ha_control_switch_defaults_on(hass):
+    """An entry without the option has HA control on and all controls available."""
+    await _setup_integration(hass)
+
+    assert hass.states.get(HA_CONTROL).state == STATE_ON
+    for entity_id in CONTROL_ENTITIES:
+        assert hass.states.get(entity_id).state != STATE_UNAVAILABLE, entity_id
+
+
+async def test_ha_control_off_locks_control_entities(hass, mock_modbus_client):
+    """Off hands control back, stores the option, locks controls, keeps sensors."""
+    mock_modbus_client.holding_registers[8000] = 1
+    entry = await _setup_integration(hass)
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    assert hass.states.get(HA_CONTROL).attributes["modbus_control_mode"] == "modbus_switch"
+
+    await _ha_control(hass, "turn_off")
+
+    assert mock_modbus_client.holding_registers[8000] == 0
+    assert entry.options["ha_control"] is False
+    assert hass.data[DOMAIN][entry.entry_id] is coordinator  # not reloaded
+    state = hass.states.get(HA_CONTROL)
+    assert state.state == STATE_OFF
+    assert state.attributes["modbus_control_mode"] == "device_lcd"
+    for entity_id in CONTROL_ENTITIES:
+        assert hass.states.get(entity_id).state == STATE_UNAVAILABLE, entity_id
+    assert hass.states.get("sensor.brink_flair_400_co2_sensor_1").state != STATE_UNAVAILABLE
+
+
+async def test_ha_control_on_unlocks_without_writing(hass, mock_modbus_client):
+    """On unlocks the controls again; nothing is written until a command needs it."""
+    entry = await _setup_integration(hass, options={"ha_control": False})
+    assert hass.states.get(HA_CONTROL).state == STATE_OFF
+    assert hass.states.get("switch.brink_flair_400_standby").state == STATE_UNAVAILABLE
+
+    await _ha_control(hass, "turn_on")
+
+    assert entry.options["ha_control"] is True
+    mock_modbus_client.write_register.assert_not_awaited()
+    for entity_id in CONTROL_ENTITIES:
+        assert hass.states.get(entity_id).state != STATE_UNAVAILABLE, entity_id
+
+
+async def test_ha_control_off_failure_surfaces_error(hass, mock_modbus_client):
+    """If the unit cannot be switched back, the user sees an error and HA keeps control."""
+    mock_modbus_client.holding_registers[8000] = 1
+    entry = await _setup_integration(hass)
+    mock_modbus_client.write_register.side_effect = ModbusException("fail")
+
+    with pytest.raises(HomeAssistantError):
+        await _ha_control(hass, "turn_off")
+
+    assert hass.states.get(HA_CONTROL).state == STATE_ON
+    assert "ha_control" not in entry.options

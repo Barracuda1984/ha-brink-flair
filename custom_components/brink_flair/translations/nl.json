@@ -119,6 +119,12 @@
     },
     "flow_preset_order": {
       "message": "Luchtdebiet {value} m³/h verstoort de volgorde van de standen. Het moet tussen {lower} en {upper} m³/h liggen (afwezig ≤ laag ≤ normaal ≤ hoog)."
+    },
+    "ha_control_off": {
+      "message": "Bediening via Home Assistant staat uit. Zet de schakelaar HA Control aan om de instellingen van het toestel te wijzigen."
+    },
+    "ha_control_release_failed": {
+      "message": "De bediening kon niet aan het toestel worden teruggegeven: {error}"
     }
   }
 }

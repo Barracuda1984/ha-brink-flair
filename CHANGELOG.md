@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+---
+
+## [1.2.0] — 2026-12-22
+
+Home Assistant can hand control back to the unit and only monitor it.
+
+### Added
+- **HA Control** switch: turn it off to hand control back to the unit (display, wall switch, its own CO2 control) and lock all controls and settings in Home Assistant, so it only monitors; turn it on to take control back. On by default, so nothing changes after updating. The choice survives restarts and a power loss of the unit
+
 ### Changed
 - The integration is now in the HACS default store: README badge and installation steps updated, adding a custom repository is no longer needed
 - Brink manuals are no longer bundled in the repository (`doc/`); the README links to them on the Brink website instead

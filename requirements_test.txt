@@ -4,3 +4,7 @@ pytest-asyncio>=0.23
 pytest-homeassistant-custom-component>=0.13
 pytest-cov>=5.0
 pyserial>=3.5
+# habluetooth 10 removed habluetooth.util.recover_adapter, which the
+# mock_bluetooth_adapters fixture of pytest-homeassistant-custom-component still
+# patches. Drop this pin once the plugin catches up.
+habluetooth<10

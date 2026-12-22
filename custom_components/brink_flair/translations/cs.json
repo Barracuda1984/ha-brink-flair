@@ -119,6 +119,12 @@
     },
     "flow_preset_order": {
       "message": "Průtok {value} m³/h by porušil pořadí stupňů. Musí být mezi {lower} a {upper} m³/h (Dovolená ≤ Nízký ≤ Normální ≤ Vysoký)."
+    },
+    "ha_control_off": {
+      "message": "Řízení z Home Assistantu je vypnuté. Pro změnu nastavení jednotky zapněte přepínač HA Control."
+    },
+    "ha_control_release_failed": {
+      "message": "Nepodařilo se vrátit řízení jednotce: {error}"
     }
   }
 }

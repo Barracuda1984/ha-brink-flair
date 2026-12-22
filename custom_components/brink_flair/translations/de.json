@@ -119,6 +119,12 @@
     },
     "flow_preset_order": {
       "message": "Luftmenge {value} m³/h würde die Reihenfolge der Stufen verletzen. Sie muss zwischen {lower} und {upper} m³/h liegen (Abwesend ≤ Niedrig ≤ Normal ≤ Hoch)."
+    },
+    "ha_control_off": {
+      "message": "Die Steuerung durch Home Assistant ist ausgeschaltet. Schalten Sie den Schalter HA Control ein, um die Einstellungen des Geräts zu ändern."
+    },
+    "ha_control_release_failed": {
+      "message": "Die Steuerung konnte nicht an das Gerät zurückgegeben werden: {error}"
     }
   }
 }

@@ -7,6 +7,10 @@ CONF_SERIAL_PORT = "serial_port"
 CONF_BAUD_RATE = "baud_rate"
 CONF_SLAVE_ID = "slave_id"
 
+# Config entry option: Home Assistant may control the unit (off = monitoring only)
+CONF_HA_CONTROL = "ha_control"
+DEFAULT_HA_CONTROL = True
+
 # Defaults — Brink factory: slave=20, 19200 baud, 8E1
 DEFAULT_BAUD_RATE = 19200
 DEFAULT_SLAVE_ID = 20

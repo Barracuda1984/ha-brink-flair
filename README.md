@@ -30,7 +30,7 @@ The integration is developed and tested on a **Flair 400**. Other Flair units us
 | Flair 325 | UWA2-B / UWA2-E | ❓ Untested | — |
 | Flair 600 | UWA2-B / UWA2-E | ❓ Untested | — |
 
-Tested environment: Flair 400 with firmware S3.01.05.0001 / hardware H2.1, Home Assistant OS 18.4, Core 2026.11.3, integration 1.1.0. The firmware and hardware versions are shown on the device page in Home Assistant.
+Tested environment: Flair 400 with firmware S3.01.05.0001 / hardware H2.1, Home Assistant OS 18.4, Core 2026.12.3, integration 1.2.0. The firmware and hardware versions are shown on the device page in Home Assistant.
 
 **Have a different model?** Please file a [working model report](https://github.com/Barracuda1984/ha-brink-flair/issues/new?template=working_model.yml) — whether it works or not — and it will be added to this table.
 
@@ -119,7 +119,7 @@ Or manually:
 
 > **Modbus control (register 8000).** Setting up the integration only reads from the unit, so the wall switch and the unit's own CO2 control keep working. The unit accepts the **Ventilation Mode** and **Standby** commands only in Modbus control mode, so right before such a command the integration switches it over (register 8000 = 1) if it is not already. It does this again after a power loss, which resets the unit to its own control. Other settings (flow presets, bypass, frost, filter) are written without taking control.
 >
-> To hand control back to the unit, reload or remove the integration (**Settings → Devices & services → Brink Flair → ⋮ → Reload**); unloading writes register 8000 = 0.
+> To hand control back to the unit, turn off the **HA Control** switch: Home Assistant writes register 8000 = 0 and only monitors the unit until you turn it on again. Reloading or removing the integration also hands control back (unloading writes register 8000 = 0).
 
 ## Entities
 
@@ -166,6 +166,7 @@ Or manually:
 ### Switch
 | Entity | Description |
 |--------|-------------|
+| HA Control | Home Assistant may control the unit. **Off** hands control back to the unit (register 8000 = 0: display, wall switch and its own CO2 control) and makes every control and setting unavailable; sensors keep working. On by default; the choice survives restarts and a power loss of the unit. The `modbus_control_mode` attribute shows what the unit reports in register 8000 |
 | Standby | Puts the unit into standby (register 8003) |
 | Bypass Boost | Bypass boost on/off (register 6104) |
 | CO2 Control Mode | CO2-controlled ventilation on/off (register 6150) |
@@ -312,7 +313,7 @@ Go to **Settings → Devices & services → Brink Flair**, open the device and c
 ## Known limitations
 
 - **Frost Fan Reduction** reports 100 % even when there is no frost (observed on the tested Flair 400 with firmware S3.01.05, and on firmware S2.01.21 by [pkasarda/ha-brink-modbus](https://github.com/pkasarda/ha-brink-modbus)), although the Brink documentation defines 100 % as maximum reduction. Read it together with **Frost Status**.
-- After you change **Ventilation Mode** or **Standby** from Home Assistant, the unit stays under Modbus control until the integration is reloaded or the unit loses power. See [Configuration](#configuration). According to the Brink manual, the display and the wall switch cannot change the ventilation step while Modbus control is active, and the unit's own CO2-based control is overridden.
+- After you change **Ventilation Mode** or **Standby** from Home Assistant, the unit stays under Modbus control until you turn off **HA Control**, the integration is reloaded or the unit loses power. See [Configuration](#configuration). According to the Brink manual, the display and the wall switch cannot change the ventilation step while Modbus control is active, and the unit's own CO2-based control is overridden.
   - Observed on the tested Flair 400 (firmware S3.01.05): the **display still works**, but a step chosen there (Status: *Manual*) holds. The unit runs at the higher of the manual step and the step set from Home Assistant, so choosing a higher step in Home Assistant works and a lower one has no visible effect. Setting the display to the same or a lower step than Home Assistant's returns the unit to *Auto (Modbus)*. The manual step overrides the unit's own CO2 control too, also without this integration, so this is firmware behaviour. The wall switch has not been tested.
 - Optional sensors (NTC2, RHT humidity, CO2 1–4) show as *unknown* when they are not fitted.
 

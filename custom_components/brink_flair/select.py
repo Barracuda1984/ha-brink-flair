@@ -8,7 +8,6 @@ from homeassistant.components.select import SelectEntity, SelectEntityDescriptio
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
     BYPASS_MODE_OPTIONS,
@@ -16,6 +15,7 @@ from .const import (
     VENTILATION_STEP_OPTIONS,
 )
 from .coordinator import BrinkFlairCoordinator
+from .entity import BrinkFlairControlEntity
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -85,9 +85,7 @@ async def async_setup_entry(
     )
 
 
-class BrinkFlairSelectEntity(
-    CoordinatorEntity[BrinkFlairCoordinator], SelectEntity
-):
+class BrinkFlairSelectEntity(BrinkFlairControlEntity, SelectEntity):
     """Represents a selectable setting on a Brink Flair unit."""
 
     entity_description: BrinkFlairSelectEntityDescription

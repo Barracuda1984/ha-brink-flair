@@ -14,10 +14,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, UnitOfTemperature, UnitOfVolumeFlowRate
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, FLOW_PRESET_MAX, FLOW_PRESET_MIN
 from .coordinator import BrinkFlairCoordinator
+from .entity import BrinkFlairControlEntity
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -308,9 +308,7 @@ async def async_setup_entry(
     )
 
 
-class BrinkFlairNumberEntity(
-    CoordinatorEntity[BrinkFlairCoordinator], NumberEntity
-):
+class BrinkFlairNumberEntity(BrinkFlairControlEntity, NumberEntity):
     """Represents a configurable numeric setting on a Brink Flair unit."""
 
     entity_description: BrinkFlairNumberEntityDescription
