@@ -22,5 +22,6 @@ async def test_diagnostics(hass: HomeAssistant, mock_modbus_client, config_entry
     assert diag["device"]["serial_number"] == REDACTED
     assert diag["device"]["sw_version"] is not None
     assert diag["last_update_success"] is True
+    assert diag["ha_control"] is True
     assert diag["data"]["ventilation_mode"] == "normal"
     assert diag["data"]["flow_preset_2"] == 200

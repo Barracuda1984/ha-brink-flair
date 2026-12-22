@@ -8,10 +8,10 @@ from homeassistant.components.button import ButtonEntity, ButtonEntityDescriptio
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import BrinkFlairCoordinator
+from .entity import BrinkFlairControlEntity
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -51,9 +51,7 @@ async def async_setup_entry(
     )
 
 
-class BrinkFlairButtonEntity(
-    CoordinatorEntity[BrinkFlairCoordinator], ButtonEntity
-):
+class BrinkFlairButtonEntity(BrinkFlairControlEntity, ButtonEntity):
     """A pushbutton that triggers a one-shot command on a Brink Flair unit."""
 
     entity_description: BrinkFlairButtonEntityDescription

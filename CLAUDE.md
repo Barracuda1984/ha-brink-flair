@@ -31,6 +31,8 @@ Key addresses (see `const.py` for the full map):
 
 **Modbus control (register 8000)**: ventilation step (8001) and standby (8003) only work when 8000 = `1` ("Modbus switch"); the unit resets it to `0` ("Device LCD") after power loss. **Never write to the unit during setup** (HACS review requirement). `_async_ensure_modbus_control()` writes 8000 = 1 right before those two commands, and only when the polled `modbus_control_mode` is `device_lcd`. A step chosen manually on the unit's display (active function `manual`) holds: the unit runs at the higher of the manual and the Modbus step, so a lower 8001 has no visible effect — this is firmware behaviour (it overrides CO2 control too), not a failed write; do not add retries for it. `async_release_modbus_control()` writes 8000 = 0 on unload when the mode is `modbus_switch`. `async_initialize()` is read-only: it reads the device version/serial for `DeviceInfo`.
 
+**HA Control switch** (`entry.options["ha_control"]`, default `True`, no update listener — changing it never reloads the entry): `coordinator.async_set_ha_control(False)` writes 8000 = 0 (only from `modbus_switch`; a failed write raises and keeps the option), then select/number/button/switch entities (base class `BrinkFlairControlEntity` in `entity.py`) become unavailable, `_write_raw()` refuses every write with `HomeAssistantError` (`ha_control_off`), and unload skips the hand-back. Turning it on writes nothing.
+
 ## Architecture
 
 Follows the standard HA `DataUpdateCoordinator` pattern:
@@ -42,7 +44,8 @@ Follows the standard HA `DataUpdateCoordinator` pattern:
 - **`binary_sensor.py`** — `FilterDirtyBinarySensor` reads `data["filter_dirty"]` (register 4100).
 - **`select.py`** — ventilation mode (writes 8001) and bypass mode (writes 6100) using a `current_fn`/`set_fn` pattern.
 - **`number.py`** — 21 numeric settings (flow presets, bypass/frost temperatures, filter days, imbalance offsets, bypass boost position, CO2 thresholds) using the same `value_fn`/`set_fn` pattern.
-- **`switch.py`** — Standby (8003), Bypass Boost (6104), CO2 Control Mode (6150) using `is_on_fn`/`turn_on_fn`/`turn_off_fn`.
+- **`switch.py`** — HA Control (`BrinkFlairHaControlSwitch`, see above) plus Standby (8003), Bypass Boost (6104), CO2 Control Mode (6150) using `is_on_fn`/`turn_on_fn`/`turn_off_fn`.
+- **`entity.py`** — `BrinkFlairControlEntity`: base of every control/setting entity, unavailable while HA control is off.
 - **`button.py`** — Filter Reset (8010) and Appliance Reset (8011, disabled by default).
 
 Device name is hard-coded as **Brink Flair 400**, so entity IDs follow `<platform>.brink_flair_400_*` (dashboards and tests rely on this).
@@ -101,7 +104,8 @@ custom_components/brink_flair/
   binary_sensor.py   # filter_dirty (register 4100)
   select.py          # ventilation mode (8001), bypass mode (6100)
   number.py          # 21 number entities
-  switch.py          # standby (8003), bypass boost (6104), CO2 mode (6150)
+  switch.py          # HA control, standby (8003), bypass boost (6104), CO2 mode (6150)
+  entity.py          # BrinkFlairControlEntity (unavailable while HA control is off)
   button.py          # filter reset (8010), appliance reset (8011)
   diagnostics.py     # config entry diagnostics (serial number redacted)
   strings.json       # UI strings (source of truth)

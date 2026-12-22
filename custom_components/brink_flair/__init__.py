@@ -7,7 +7,14 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_BAUD_RATE, CONF_SERIAL_PORT, CONF_SLAVE_ID, DOMAIN
+from .const import (
+    CONF_BAUD_RATE,
+    CONF_HA_CONTROL,
+    CONF_SERIAL_PORT,
+    CONF_SLAVE_ID,
+    DEFAULT_HA_CONTROL,
+    DOMAIN,
+)
 from .coordinator import BrinkFlairCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -29,9 +36,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         serial_port=entry.data[CONF_SERIAL_PORT],
         baud_rate=entry.data[CONF_BAUD_RATE],
         slave_id=entry.data[CONF_SLAVE_ID],
+        ha_control=entry.options.get(CONF_HA_CONTROL, DEFAULT_HA_CONTROL),
     )
     # Read-only: device version/serial for DeviceInfo. Nothing is written to the
-    # unit during setup — Modbus control is taken on the first command needing it.
+    # unit during setup — Modbus control is taken on the first command needing it,
+    # and never while the HA Control switch is off. No update listener: changing
+    # that option must not reload the entry.
     await coordinator.async_initialize()
     await coordinator.async_config_entry_first_refresh()
 

@@ -36,6 +36,7 @@ async def async_get_config_entry_diagnostics(
             },
             TO_REDACT,
         ),
+        "ha_control": coordinator.ha_control,
         "last_update_success": coordinator.last_update_success,
         "data": coordinator.data,
     }
