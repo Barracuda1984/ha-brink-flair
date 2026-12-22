@@ -1,6 +1,7 @@
 """Tests for BrinkFlairCoordinator — register parsing and connection logic."""
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -391,6 +392,7 @@ def _coord(hass, ha_control=True, mode="device_lcd"):
     coord.async_request_refresh = AsyncMock()
     coord.async_update_listeners = MagicMock()
     coord.data = {"modbus_control_mode": mode}
+    client.holding_registers[8000] = {"device_lcd": 0, "modbus_switch": 1, "modbus_flow": 2}[mode]
     return coord, client
 
 
@@ -472,3 +474,57 @@ async def test_release_skipped_when_ha_control_off(hass):
     await coord.async_release_modbus_control()
 
     client.write_register.assert_not_awaited()
+
+
+async def test_set_ha_control_off_reads_8000_fresh(hass):
+    """A stale poll (debounced refresh) must not stop the hand-back."""
+    coord, client = _coord(hass, mode="device_lcd")
+    client.holding_registers[8000] = 1  # taken by a command after the last poll
+
+    await coord.async_set_ha_control(False)
+
+    assert _writes(client) == [(8000, 0)]
+    assert coord.data["modbus_control_mode"] == "device_lcd"
+
+
+async def test_taking_control_updates_data(hass):
+    """After 8000 = 1 the next command does not take control again from stale data."""
+    coord, client = _coord(hass, mode="device_lcd")
+
+    await coord.async_set_ventilation_step(3)
+    await coord.async_set_ventilation_step(2)
+
+    assert coord.data["modbus_control_mode"] == "modbus_switch"
+    assert _writes(client) == [(8000, 1), (8001, 3), (8001, 2)]
+
+
+async def test_ha_control_off_waits_for_command_in_flight(hass):
+    """Turning off during a command still leaves the unit under its own control."""
+    coord, client = _coord(hass, mode="device_lcd")
+    write = client.write_register.side_effect
+
+    async def slow_write(**kwargs):
+        await asyncio.sleep(0)
+        return await write(**kwargs)
+
+    client.write_register.side_effect = slow_write
+
+    await asyncio.gather(
+        coord.async_set_ventilation_step(3),
+        coord.async_set_ha_control(False),
+        return_exceptions=True,
+    )
+
+    assert client.holding_registers[8000] == 0
+    assert coord.ha_control is False
+
+
+async def test_set_ha_control_off_again_is_quiet(hass):
+    """Turning off when already off writes nothing and raises nothing."""
+    coord, client = _coord(hass, ha_control=False, mode="modbus_switch")
+    client.holding_registers[8000] = 1
+
+    await coord.async_set_ha_control(False)
+
+    client.write_register.assert_not_awaited()
+    assert coord.ha_control is False

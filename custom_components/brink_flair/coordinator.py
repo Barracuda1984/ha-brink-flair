@@ -1,6 +1,7 @@
 """DataUpdateCoordinator for Brink Flair."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import timedelta
 from typing import Any
@@ -169,6 +170,8 @@ class BrinkFlairCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.serial_port = serial_port
         self.slave_id = slave_id
         self._ha_control = ha_control
+        # Serialises taking control + command against switching HA control off
+        self._control_lock = asyncio.Lock()
         self.sw_version: str | None = None
         self.hw_version: str | None = None
         self.serial_number: str | None = None
@@ -448,8 +451,9 @@ class BrinkFlairCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_set_ventilation_step(self, step: int) -> None:
         """Set ventilation step via register 8001 (0=holiday … 3=high)."""
-        await self._async_ensure_modbus_control()
-        await self._write_register(REG_RC_VENTILATION_STEP, step)
+        async with self._control_lock:
+            await self._async_ensure_modbus_control()
+            await self._write_register(REG_RC_VENTILATION_STEP, step)
 
     async def async_set_bypass_mode(self, mode: int) -> None:
         """Set bypass mode via register 6100 (0=auto, 1=closed, 2=open)."""
@@ -527,8 +531,9 @@ class BrinkFlairCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_set_standby(self, standby: bool) -> None:
         """Set standby (True) or resume normal mode (False) via register 8003."""
-        await self._async_ensure_modbus_control()
-        await self._write_register(REG_RC_STANDBY, 1 if standby else 2)
+        async with self._control_lock:
+            await self._async_ensure_modbus_control()
+            await self._write_register(REG_RC_STANDBY, 1 if standby else 2)
 
     async def async_set_imbalance_supply(self, value: int) -> None:
         """Set supply imbalance offset (% correction, signed, -15..+15)."""
@@ -572,6 +577,7 @@ class BrinkFlairCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if (self.data or {}).get("modbus_control_mode") != "device_lcd":
             return
         await self._write_raw(REG_RC_MODBUS_CONTROL, MODBUS_CONTROL_SWITCH)
+        self._set_control_mode(MODBUS_CONTROL_SWITCH)
         _LOGGER.debug("Modbus control taken (8000=1)")
 
     async def async_release_modbus_control(self) -> None:
@@ -587,6 +593,7 @@ class BrinkFlairCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         try:
             await self._write_raw(REG_RC_MODBUS_CONTROL, MODBUS_CONTROL_DEVICE)
+            self._set_control_mode(MODBUS_CONTROL_DEVICE)
             _LOGGER.debug("Modbus control handed back to the unit (8000=0)")
         except Exception as err:  # noqa: BLE001 - unloading must not fail
             _LOGGER.warning("Could not hand control back to the unit: %s", err)
@@ -600,28 +607,56 @@ class BrinkFlairCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         it, as before. The choice is stored in the config entry options
         without reloading the entry; entities re-evaluate their availability.
         """
-        released = False
-        if not enabled and (self.data or {}).get("modbus_control_mode") == "modbus_switch":
-            try:
-                await self._write_raw(REG_RC_MODBUS_CONTROL, MODBUS_CONTROL_DEVICE)
-            except Exception as err:
-                raise HomeAssistantError(
-                    translation_domain=DOMAIN,
-                    translation_key="ha_control_release_failed",
-                    translation_placeholders={"error": str(err)},
-                ) from err
-            released = True
-            _LOGGER.debug("Modbus control handed back to the unit (8000=0)")
+        async with self._control_lock:
+            if enabled == self._ha_control:
+                return
+            released = False
+            if not enabled:
+                # Read 8000 fresh: the last poll can be stale (debounced refresh
+                # after a command that has just taken control).
+                try:
+                    if await self._async_read_control_mode() == MODBUS_CONTROL_SWITCH:
+                        await self._write_raw(REG_RC_MODBUS_CONTROL, MODBUS_CONTROL_DEVICE)
+                        self._set_control_mode(MODBUS_CONTROL_DEVICE)
+                        released = True
+                except Exception as err:
+                    raise HomeAssistantError(
+                        translation_domain=DOMAIN,
+                        translation_key="ha_control_release_failed",
+                        translation_placeholders={"error": str(err)},
+                    ) from err
+                if released:
+                    _LOGGER.debug("Modbus control handed back to the unit (8000=0)")
 
-        self._ha_control = enabled
-        if self.config_entry is not None:
-            self.hass.config_entries.async_update_entry(
-                self.config_entry,
-                options={**self.config_entry.options, CONF_HA_CONTROL: enabled},
-            )
+            self._ha_control = enabled
+            if self.config_entry is not None:
+                self.hass.config_entries.async_update_entry(
+                    self.config_entry,
+                    options={**self.config_entry.options, CONF_HA_CONTROL: enabled},
+                )
         self.async_update_listeners()
         if released:
             await self.async_request_refresh()
+
+    async def _async_read_control_mode(self) -> int:
+        """Read register 8000 from the unit; close the client on error."""
+        await self._ensure_connected()
+        try:
+            result = await self._client.read_holding_registers(
+                address=REG_RC_MODBUS_CONTROL, count=1, device_id=self.slave_id
+            )
+        except Exception:
+            self._client.close()
+            raise
+        if result.isError():
+            self._client.close()
+            raise ModbusException(f"Reading register {REG_RC_MODBUS_CONTROL} failed")
+        return result.registers[0]
+
+    def _set_control_mode(self, value: int) -> None:
+        """Record a register 8000 write in the polled data until the next poll."""
+        if self.data is not None:
+            self.data["modbus_control_mode"] = MODBUS_CONTROL_MAP.get(value, "unknown")
 
     async def _write_raw(self, address: int, value: int) -> None:
         """Write one register without refreshing; close the client on error.
