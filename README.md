@@ -30,7 +30,7 @@ The integration is developed and tested on a **Flair 400**. Other Flair units us
 | Flair 325 | UWA2-B / UWA2-E | ❓ Untested | — |
 | Flair 600 | UWA2-B / UWA2-E | ❓ Untested | — |
 
-Tested environment: Flair 400 with firmware S3.01.05.0001 / hardware H2.1, Home Assistant OS 18.4, Core 2026.11.3, integration 1.1.0. The firmware and hardware versions are shown on the device page in Home Assistant.
+Tested environment: Flair 400 with firmware S3.01.05.0001 / hardware H2.1, Home Assistant OS 18.4, Core 2026.12.3, integration 1.2.0. The firmware and hardware versions are shown on the device page in Home Assistant.
 
 **Have a different model?** Please file a [working model report](https://github.com/Barracuda1984/ha-brink-flair/issues/new?template=working_model.yml) — whether it works or not — and it will be added to this table.
 
